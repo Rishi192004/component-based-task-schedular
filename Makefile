@@ -43,7 +43,7 @@ $(GTEST_OBJ): $(GTEST_DIR)/src/gtest-all.cc
 tests/%.o: tests/%.cpp
 	$(CXX) $(CXXFLAGS) $(TEST_FLAGS) -c $< -o $@
 
-# Pattern rules
+# Pattern rules for src folder
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
