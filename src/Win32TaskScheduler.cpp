@@ -53,6 +53,12 @@ HRESULT STDMETHODCALLTYPE Win32TaskScheduler::Start(ULONG threadCount) {
         }
     }
 
+    ULONG count = 0;
+    m_pStrategy->GetCount(&count);
+    if (count > 0) {
+        SetEvent(m_hWorkAvailableEvent);
+    }
+
     LeaveCriticalSection(&m_lock);
     return S_OK;
 }
@@ -88,13 +94,13 @@ HRESULT STDMETHODCALLTYPE Win32TaskScheduler::Submit(ITask* pTask) {
     if (!pTask) return E_INVALIDARG;
 
     EnterCriticalSection(&m_lock);
-    if (!m_isRunning) {
+    if (!m_pStrategy) {
         LeaveCriticalSection(&m_lock);
-        return E_FAIL;
+        return E_UNEXPECTED;
     }
 
     HRESULT hr = m_pStrategy->Enqueue(pTask);
-    if (SUCCEEDED(hr)) {
+    if (SUCCEEDED(hr) && m_isRunning) {
         SetEvent(m_hWorkAvailableEvent);
     }
     LeaveCriticalSection(&m_lock);
@@ -159,6 +165,18 @@ void Win32TaskScheduler::WorkerLoop() {
         LeaveCriticalSection(&m_lock);
 
         if (pTask) {
+            // Optimization: Cascading SetEvent to wake up multiple worker threads
+            ULONG count = 0;
+            EnterCriticalSection(&m_lock);
+            if (m_pStrategy) {
+                m_pStrategy->GetCount(&count);
+            }
+            LeaveCriticalSection(&m_lock);
+
+            if (count > 0) {
+                SetEvent(m_hWorkAvailableEvent);
+            }
+
             InterlockedIncrement(&m_activeThreads);
             pTask->Execute();
             pTask->Release();
